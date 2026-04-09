@@ -25,7 +25,7 @@ Add as a second install option under `## Installation`:
 Install via the Kusari CLI — works with Claude Code and other supported agents:
 
 \`\`\`bash
-kusari ai install claude    # Claude Code
+kusari ai install claude-code    # Claude Code
 kusari ai install cursor    # Cursor
 kusari ai install windsurf  # Windsurf
 \`\`\`
