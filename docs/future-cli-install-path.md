@@ -38,7 +38,7 @@ This configures the MCP server and installs skills for the selected agent.
 Add to the `usage()` help text:
 
 ```
-echo "  kusari ai install claude              # Via Kusari CLI"
+echo "  kusari ai install claude-code              # Via Kusari CLI"
 ```
 
 ## Content to Add to CHANGELOG.md
