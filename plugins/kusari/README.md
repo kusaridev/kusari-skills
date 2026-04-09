@@ -19,7 +19,7 @@ claude plugin install kusari
 
 ### Prerequisites
 
-- **[Kusari CLI](https://github.com/kusaridev/kusari-cli)** v0.25.0+ installed and authenticated (`kusari auth login`)
+- **[Kusari CLI](https://github.com/kusaridev/kusari-cli)** v1.0.0+ installed and authenticated (`kusari auth login`)
 - **Git** repository
 - **jq** for JSON parsing (`brew install jq` on macOS) -- only needed for CLI fallback
 
