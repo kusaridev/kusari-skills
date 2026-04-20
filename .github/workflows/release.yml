@@ -110,7 +110,7 @@ jobs:
           echo "tree_hash=$(git rev-parse HEAD:plugins/kusari)" >> "$GITHUB_OUTPUT"
 
       - name: Sign release tag
-        if: inputs.dry_run != 'true'
+        if: ${{ !inputs.dry_run }}
         env:
           RELEASE_TAG: ${{ steps.version.outputs.tag }}
         run: |
@@ -121,7 +121,7 @@ jobs:
           printf '{"signed": true, "tag": "%s", "note": "placeholder"}\n' "${RELEASE_TAG}" > "${RELEASE_TAG}.sig"
 
       - name: Generate provenance attestation
-        if: inputs.dry_run != 'true'
+        if: ${{ !inputs.dry_run }}
         env:
           RELEASE_TAG: ${{ steps.version.outputs.tag }}
         run: |
@@ -138,7 +138,7 @@ jobs:
       # === END EXTENSION POINT ===
 
       - name: Create GitHub Release
-        if: inputs.dry_run != 'true'
+        if: ${{ !inputs.dry_run }}
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           RELEASE_TAG: ${{ steps.version.outputs.tag }}
@@ -160,7 +160,7 @@ jobs:
           echo "::notice::Release ${RELEASE_TAG} published"
 
       - name: Upload dry-run artifacts
-        if: inputs.dry_run == 'true'
+        if: ${{ inputs.dry_run }}
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: release-dry-run-${{ steps.version.outputs.tag }}
