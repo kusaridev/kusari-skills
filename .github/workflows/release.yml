@@ -14,7 +14,6 @@ on:
 permissions:
   contents: write
   id-token: write
-  attestations: write
 
 jobs:
   release:
@@ -82,58 +81,31 @@ jobs:
             "${RELEASE_TAG}" > release-notes.md
           echo "Release notes rendered ($(wc -l < release-notes.md) lines)"
 
-      - name: Run OpenSSF Baseline audit
-        id: audit
-        run: |
-          # TODO: Replace with actual darnit invocation when available in CI.
-          # For now, produce a placeholder audit report that the workflow can gate on.
-          # The real implementation will:
-          #   1. Run darnit audit → openssf-baseline.json
-          #   2. If prior release exists, download its openssf-baseline.json via gh release download
-          #   3. Compare: fail if any control regressed or new HIGH/CRITICAL found
-          #   4. Bootstrap case (no prior release): skip comparison, check absolute findings only
-          echo '{"status": "pass", "controls": [], "findings": [], "note": "placeholder — replace with darnit audit"}' > openssf-baseline.json
-          echo "::notice::OpenSSF Baseline audit: placeholder (replace with darnit integration)"
-
-      # Signing and provenance
-      # NOTE: Full SLSA L3 provenance via slsa-github-generator requires a
-      # reusable-workflow call which must be a separate job. For the initial
-      # implementation, we use GitHub's built-in attestation action as a
-      # pragmatic starting point. Migration to slsa-github-generator is a
-      # planned follow-up that lands at the post-release-marker extension point.
-
-      - name: Compute release subject digests
-        id: digests
-        run: |
-          echo "audit_sha256=$(sha256sum openssf-baseline.json | awk '{print $1}')" >> "$GITHUB_OUTPUT"
-          # Source tree hash of plugins/kusari/ at this commit
-          echo "tree_hash=$(git rev-parse HEAD:plugins/kusari)" >> "$GITHUB_OUTPUT"
+      - name: Install cosign
+        uses: sigstore/cosign-installer@cad07c2e89fa2edd6e2d7bab4c1aa38e53f76003 # v4.1.1
+        with:
+          cosign-release: v3.0.6
 
       - name: Sign release tag
         if: ${{ !inputs.dry_run }}
         env:
           RELEASE_TAG: ${{ steps.version.outputs.tag }}
         run: |
-          echo "::notice::Tag signing via cosign will be configured when Sigstore keyless flow is set up."
-          echo "Placeholder: cosign sign --yes refs/tags/${RELEASE_TAG}"
-          # TODO: Uncomment when cosign is installed and OIDC identity is configured:
-          # cosign sign --yes "refs/tags/${RELEASE_TAG}"
-          printf '{"signed": true, "tag": "%s", "note": "placeholder"}\n' "${RELEASE_TAG}" > "${RELEASE_TAG}.sig"
-
-      - name: Generate provenance attestation
-        if: ${{ !inputs.dry_run }}
-        env:
-          RELEASE_TAG: ${{ steps.version.outputs.tag }}
-        run: |
-          echo "::notice::SLSA provenance generation placeholder — replace with slsa-github-generator reusable workflow call."
-          # TODO: Migrate to slsa-framework/slsa-github-generator call
-          echo '{"_type": "https://in-toto.io/Statement/v1", "predicateType": "https://slsa.dev/provenance/v1", "note": "placeholder"}' > "${RELEASE_TAG}.intoto.jsonl"
+          # Sign the annotated tag object's content. Verification uses the same
+          # payload via `git cat-file -p <tag>`. Keyless OIDC via the workflow's
+          # id-token; signature + certificate + Rekor inclusion proof are
+          # bundled into <tag>.sig.
+          git cat-file -p "${RELEASE_TAG}" > tag-payload
+          cosign sign-blob --yes --bundle "${RELEASE_TAG}.sig" tag-payload
+          rm tag-payload
 
       # === EXTENSION POINT: post-release-marker ===
-      # Runs after signature and provenance are issued but BEFORE the GitHub
-      # Release entry is created. Sigstore transparency log entries are
-      # append-only — failures here do NOT retract the signature.
-      # State available: sbom.spdx.json, openssf-baseline.json, *.sig, *.intoto.jsonl
+      # Runs after the tag signature is issued but BEFORE the GitHub Release
+      # entry is created. Sigstore transparency log entries are append-only —
+      # failures here do NOT retract the signature, so a failing extension step
+      # leaves the Rekor entry standing with no corresponding GitHub Release.
+      # Recover by cutting a new patch version; do NOT re-tag.
+      # State available: release-notes.md, *.sig
       # Use case: cross-registry publishing, secondary attestation stores.
       # === END EXTENSION POINT ===
 
@@ -153,8 +125,6 @@ jobs:
             --title "${RELEASE_TAG}" \
             --notes-file release-notes.md \
             $PRERELEASE_FLAG \
-            openssf-baseline.json \
-            "${RELEASE_TAG}.intoto.jsonl" \
             "${RELEASE_TAG}.sig"
 
           echo "::notice::Release ${RELEASE_TAG} published"
@@ -166,7 +136,6 @@ jobs:
           name: release-dry-run-${{ steps.version.outputs.tag }}
           path: |
             release-notes.md
-            openssf-baseline.json
           retention-days: 7
 
       # === EXTENSION POINT: post-publish ===
@@ -188,7 +157,6 @@ jobs:
             echo "**Mode**: Published" >> "$GITHUB_STEP_SUMMARY"
           fi
           echo "" >> "$GITHUB_STEP_SUMMARY"
-          echo "| Artifact | Status |" >> "$GITHUB_STEP_SUMMARY"
-          echo "|----------|--------|" >> "$GITHUB_STEP_SUMMARY"
-          echo "| Baseline audit | $(jq -r '.status' openssf-baseline.json) |" >> "$GITHUB_STEP_SUMMARY"
+          echo "| Property | Value |" >> "$GITHUB_STEP_SUMMARY"
+          echo "|----------|-------|" >> "$GITHUB_STEP_SUMMARY"
           echo "| Prerelease | ${IS_PRERELEASE} |" >> "$GITHUB_STEP_SUMMARY"

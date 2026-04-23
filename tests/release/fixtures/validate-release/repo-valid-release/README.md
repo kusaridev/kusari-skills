@@ -2,12 +2,7 @@
 
 ## Verifying a release
 
-Verify provenance:
+Verify tag signature:
 ```
-slsa-verifier verify-artifact ...
-```
-
-Verify signature:
-```
-cosign verify-blob-attestation ...
+cosign verify-blob ...
 ```

@@ -75,12 +75,10 @@ git push origin v0.3.0
 This triggers `.github/workflows/release.yml`. The workflow:
 1. Re-validates invariants.
 2. Renders release notes from CHANGELOG.
-3. Generates the SBOM.
-4. Runs the OpenSSF Baseline audit.
-5. Produces SLSA provenance and signs the tag.
-6. Creates the GitHub Release with all assets attached.
+3. Signs the tag with cosign (keyless, Sigstore public-good).
+4. Creates the GitHub Release with the release notes and signature bundle attached.
 
-Expected runtime: under 15 minutes.
+Expected runtime: under 5 minutes.
 
 ### Step 5 — Verify
 
@@ -88,20 +86,15 @@ Expected runtime: under 15 minutes.
 gh release view v0.3.0 --repo kusaridev/kusari-skills
 gh release download v0.3.0 --repo kusaridev/kusari-skills
 
-slsa-verifier verify-artifact \
-  --provenance-path v0.3.0.intoto.jsonl \
-  --source-uri github.com/kusaridev/kusari-skills \
-  --source-tag v0.3.0 \
-  openssf-baseline.json
-
-cosign verify-blob-attestation \
+git fetch --tags https://github.com/kusaridev/kusari-skills.git
+cosign verify-blob \
+  --bundle v0.3.0.sig \
   --certificate-identity "https://github.com/kusaridev/kusari-skills/.github/workflows/release.yml@refs/tags/v0.3.0" \
   --certificate-oidc-issuer "https://token.actions.githubusercontent.com" \
-  --bundle v0.3.0.sig \
   <(git cat-file -p v0.3.0)
 ```
 
-Both verifications must succeed.
+Verification must succeed. A `Verified OK` result confirms the tag was signed by this repo's release workflow and has a Rekor inclusion proof.
 
 ### Step 6 — Announce (optional)
 
@@ -180,7 +173,6 @@ If the workflow fails after the tag was signed in Sigstore but before `gh releas
 |---------|--------------|-----|
 | `release-validate.yml` fails with "E3" | `bump-release.sh` wasn't run | Run it and commit |
 | `release-validate.yml` fails with "E7" | Non-release changes on the PR branch | Split into separate PR |
-| `release.yml` fails at audit step | Compliance regression | Fix finding first, then re-release |
 | `release.yml` fails at signing | Sigstore outage | Check status.sigstore.dev; retry with new patch version |
 | Tag push rejected | Not in `release-maintainers` team | Coordinate with a team member |
 
@@ -201,8 +193,8 @@ The release workflow (`.github/workflows/release.yml`) defines four named extens
 | Extension point | Position | State available | Failure implications |
 |----------------|----------|-----------------|---------------------|
 | **pre-release** | Before checkout | None (checkout hasn't happened) | Safe: nothing has been produced yet. Failure aborts the workflow cleanly. |
-| **post-version-bump** | After invariant validation passes | `steps.version.outputs.tag` and `.bare` are set; all invariants have passed | Safe: no artifacts produced yet. Failure aborts before SBOM/signing. |
-| **post-release-marker** | After signature + provenance are issued, before GitHub Release is created | `openssf-baseline.json`, `*.sig`, `*.intoto.jsonl` exist on disk. Sigstore transparency log entries are **append-only** and cannot be retracted. | **Partial state**: Sigstore entries exist but no GitHub Release. Recovery: do NOT re-tag; cut a new patch version instead. |
+| **post-version-bump** | After invariant validation passes | `steps.version.outputs.tag` and `.bare` are set; all invariants have passed | Safe: no artifacts produced yet. Failure aborts before signing. |
+| **post-release-marker** | After tag signature is issued, before GitHub Release is created | `release-notes.md`, `*.sig` exist on disk. The Sigstore transparency log entry for the tag is **append-only** and cannot be retracted. | **Partial state**: Rekor entry exists but no GitHub Release. Recovery: do NOT re-tag; cut a new patch version instead. |
 | **post-publish** | After `gh release create` succeeds (or after dry-run artifact upload) | Everything above + the published release URL (in `${{ steps.version.outputs.tag }}`) | The release is live. Extension failures here are non-fatal to the release itself — the artifact is already published. Handle failures by re-running the extension step out-of-band if idempotent. |
 
 ### Example: announce to Slack at post-publish
