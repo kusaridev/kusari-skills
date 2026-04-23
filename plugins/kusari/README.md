@@ -42,32 +42,26 @@ The remediation skill uses scan results from the conversation context:
 
 ## Verifying a release
 
-Each release of this plugin is signed and accompanied by SLSA Build Level 3 provenance. You can verify that a release was produced by the canonical release pipeline (and has not been tampered with) using publicly available tools.
+Each release of this plugin is signed by the release workflow using [Sigstore](https://www.sigstore.dev/) keyless signing backed by the GitHub Actions OIDC identity. The certificate embedded in the signature bundle names the exact workflow and tag that produced it, and the signature is recorded in the Sigstore transparency log (Rekor) — so a valid verification proves both authenticity and that the signature can't be silently withdrawn. No publisher-only credential is required to verify.
 
 Replace `vX.Y.Z` with the release you want to verify:
 
-**Verify provenance** (confirms the release came from the expected source commit and workflow):
-
 ```bash
 gh release download vX.Y.Z --repo kusaridev/kusari-skills
-slsa-verifier verify-artifact \
-  --provenance-path vX.Y.Z.intoto.jsonl \
-  --source-uri github.com/kusaridev/kusari-skills \
-  --source-tag vX.Y.Z \
-  openssf-baseline.json
-```
 
-**Verify tag signature** (confirms the tag was signed by the release workflow's Sigstore identity):
-
-```bash
-cosign verify-blob-attestation \
+git fetch --tags https://github.com/kusaridev/kusari-skills.git
+cosign verify-blob \
+  --bundle vX.Y.Z.sig \
   --certificate-identity "https://github.com/kusaridev/kusari-skills/.github/workflows/release.yml@refs/tags/vX.Y.Z" \
   --certificate-oidc-issuer "https://token.actions.githubusercontent.com" \
-  --bundle vX.Y.Z.sig \
   <(git cat-file -p vX.Y.Z)
 ```
 
-Both commands use only publicly known information — no publisher-only credential is required.
+A successful verification confirms:
+
+- The signature was produced by `.github/workflows/release.yml` on this repository, invoked by the tag `vX.Y.Z`.
+- The tag content matches what was signed at release time.
+- The signature has a Rekor inclusion proof dated at release time.
 
 ## Scan Output
 

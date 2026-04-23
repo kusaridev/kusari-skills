@@ -169,7 +169,7 @@ if [ -f "$F_CHANGELOG" ]; then
   fi
 fi
 
-# C9: README has a Verifying section with slsa-verifier and cosign
+# C9: README has a Verifying section with cosign
 if [ -f "$F_README" ]; then
   # Check for a heading matching ## Verifying (case-insensitive)
   if ! grep -qiE '^##\s+Verifying' "$F_README"; then
@@ -177,9 +177,6 @@ if [ -f "$F_README" ]; then
   else
     # Extract section from the Verifying heading to the next ## heading or EOF
     verify_section=$(awk '/^## [Vv]erifying/{found=1; next} found && /^## /{exit} found{print}' "$F_README")
-    if ! echo "$verify_section" | grep -q "slsa-verifier"; then
-      check_fail "E9: README verification section missing 'slsa-verifier' reference"
-    fi
     if ! echo "$verify_section" | grep -q "cosign"; then
       check_fail "E9: README verification section missing 'cosign' reference"
     fi
